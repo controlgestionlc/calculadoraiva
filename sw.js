@@ -8,7 +8,7 @@
      rompería la sincronización y el login.
    ══════════════════════════════════════════════════════════════ */
 
-const VERSION   = 'v1.5.3';
+const VERSION   = 'v1.6.0';
 const CACHE_APP = 'iva-app-' + VERSION;
 const CACHE_CDN = 'iva-cdn-' + VERSION;
 

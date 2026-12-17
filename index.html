@@ -221,6 +221,12 @@
                         <td><input type="text" id="venta61Exento" value="0" class="celda-editable" onblur="formatearMonto(this); recalcularTotales()" onfocus="this.select()" title="Editable: ajusta el monto y los totales se recalculan"></td>
                         <td><input type="text" id="venta61IVA" value="0" class="celda-editable" onblur="formatearMonto(this); recalcularTotales()" onfocus="this.select()" title="Editable: ajusta el monto y los totales se recalculan"></td>
                     </tr>
+                    <tr style="background: #fffacd; border-top: 2px solid var(--bo);">
+                        <td>(+) Débito Impuesto Específico Diésel (Línea 21)<br><small style="font-weight: 400;">Solo si el monto a recuperar resultó negativo. Neto = Base (739), Exento = Variable (740), IVA = cód. 741</small></td>
+                        <td><input type="text" id="dieselBase" value="0" class="celda-editable" onblur="formatearMonto(this); recalcularTotales()" onfocus="this.select()" title="Cód. 739: componente base del impuesto específico pagado (Art. 6 Ley 18.502)"></td>
+                        <td><input type="text" id="dieselVariable" value="0" class="celda-editable" onblur="formatearMonto(this); recalcularTotales()" onfocus="this.select()" title="Cód. 740: descuento (componente variable negativo) recibido en el precio, en valor positivo"></td>
+                        <td><input type="text" id="debitoImpEspecifico" readonly value="0" title="Cód. 741: valor absoluto de la diferencia entre base y variable. Se suma al total de débitos (cód. 538)" style="background: #fffacd; color: black; font-weight: 600;"></td>
+                    </tr>
                     <tr style="background: var(--gp); font-weight: 600;">
                         <td>TOTAL DÉBITOS</td>
                         <td></td>
@@ -2543,7 +2549,11 @@
             const dIva33 = val('venta33IVA'), dIva56 = val('venta56IVA'), dIva61 = val('venta61IVA');
             const dNeto  = val('venta33Neto') + val('venta34Neto') + val('venta56Neto') - val('venta61Neto');
             const dExento = val('venta33Exento') + val('venta34Exento') + val('venta56Exento') - val('venta61Exento');
-            const totalDebitos = dIva33 + dIva56 - dIva61;
+            // Impuesto específico al diésel: si el descuento recibido (variable) supera al
+            // impuesto base pagado, la diferencia (cód. 741) se declara como débito en la Línea 21
+            const dieselDebito = Math.max(0, val('dieselVariable') - val('dieselBase'));
+            setVal('debitoImpEspecifico', dieselDebito);
+            const totalDebitos = dIva33 + dIva56 - dIva61 + dieselDebito;
             setVal('totalDebitos', totalDebitos);
             setVal('ivaDebito', totalDebitos);
             setVal('ppmBase', dNeto + dExento);
@@ -2761,6 +2771,10 @@
             reporte += '<table>';
             reporte += '<tr><th>Concepto</th><th>Monto</th></tr>';
             reporte += '<tr><td>Total Débito (Ventas)</td><td>$' + fmt(debito) + '</td></tr>';
+            const debitoDieselRep = obtenerValorNumerico(document.getElementById('debitoImpEspecifico').value);
+            if (debitoDieselRep > 0) {
+                reporte += '<tr style="background: #fffacd;"><td class="subtotal">(incluye) Débito Impuesto Específico Diésel, Línea 21</td><td style="font-weight: 600;">$' + fmt(debitoDieselRep) + '</td></tr>';
+            }
             reporte += '<tr style="border-bottom: 2px solid #c8ddd2;"><td>Total Crédito (Compras)</td><td>$' + fmt(credito - remanenteCreditoAnteriorPesos - recuperacionImpuestoEspecifico) + '</td></tr>';
             
             // Remanente Mes Anterior - SIEMPRE VISIBLE
@@ -2829,7 +2843,7 @@
         // ===== FUNCIONES DE GUARDADO Y CONSOLIDACIÓN =====
 
         // Campos del detalle por tipo de documento que se guardan con cada cálculo
-        const CAMPOS_DETALLE = ['venta33Neto', 'venta33Exento', 'venta33IVA', 'venta34Neto', 'venta34Exento', 'venta34IVA', 'venta56Neto', 'venta56Exento', 'venta56IVA', 'venta61Neto', 'venta61Exento', 'venta61IVA', 'cred33Neto', 'cred33Exento', 'cred33IVA', 'cred34Neto', 'cred34Exento', 'cred34IVA', 'cred46Neto', 'cred46Exento', 'cred46IVA', 'cred56Neto', 'cred56Exento', 'cred56IVA', 'cred61Neto', 'cred61Exento', 'cred61IVA'];
+        const CAMPOS_DETALLE = ['venta33Neto', 'venta33Exento', 'venta33IVA', 'venta34Neto', 'venta34Exento', 'venta34IVA', 'venta56Neto', 'venta56Exento', 'venta56IVA', 'venta61Neto', 'venta61Exento', 'venta61IVA', 'cred33Neto', 'cred33Exento', 'cred33IVA', 'cred34Neto', 'cred34Exento', 'cred34IVA', 'cred46Neto', 'cred46Exento', 'cred46IVA', 'cred56Neto', 'cred56Exento', 'cred56IVA', 'cred61Neto', 'cred61Exento', 'cred61IVA', 'dieselBase', 'dieselVariable'];
 
         function capturarDetalle() {
             const d = {};
@@ -2934,6 +2948,9 @@
                 remanenteCreditoAnteriorUTM: remanenteCreditoAnteriorUTM,
                 remanenteCreditoAnteriorPesos: remanenteCreditoAnteriorPesos,
                 recuperacionImpuestoEspecifico: recuperacionImpuestoEspecifico,
+                debitoImpEspecifico: obtenerValorNumerico(document.getElementById('debitoImpEspecifico').value),
+                dieselBase: obtenerValorNumerico(document.getElementById('dieselBase').value),
+                dieselVariable: obtenerValorNumerico(document.getElementById('dieselVariable').value),
                 utm: utm,
                 ppmPorcentaje: parseFloat(document.getElementById('ppmPorcentaje').value) || 0,
                 detalle: capturarDetalle()
@@ -3130,6 +3147,9 @@
             detalle += '<table>';
             detalle += '<tr><th>Concepto</th><th>Monto</th></tr>';
             detalle += '<tr><td>Débito (Ventas)</td><td>$' + fmt(calculo.debito) + '</td></tr>';
+            if ((calculo.debitoImpEspecifico || 0) > 0) {
+                detalle += '<tr style="background: #fffacd;"><td>(incluye) Débito Impuesto Específico Diésel, Línea 21</td><td style="font-weight: 600;">$' + fmt(calculo.debitoImpEspecifico) + '</td></tr>';
+            }
             detalle += '<tr style="border-bottom: 2px solid #c8ddd2;"><td>Crédito (Compras)</td><td>$' + fmt(calculo.credito - calculo.remanenteCreditoAnteriorPesos - calculo.recuperacionImpuestoEspecifico) + '</td></tr>';
             
             // Remanente Mes Anterior - SIEMPRE visible
@@ -3477,6 +3497,16 @@
                 reporte += casilleroF29('538', 'Línea 20 · Total Débito Fiscal', c.debito, { clase: 'destacado' });
                 reporte += casilleroF29('537', 'Línea 42 · Total Crédito Fiscal (incl. remanente mes anterior)', c.credito, { clase: 'destacado' });
                 reporte += '</div>';
+
+                // Línea 21: débito por impuesto específico al diésel (monto a recuperar negativo)
+                if ((c.debitoImpEspecifico || 0) > 0) {
+                    reporte += '<div class="bloque-titulo">Línea 21 · Impuesto específico diésel (monto a recuperar negativo)</div>';
+                    reporte += '<div class="fila-cas">';
+                    reporte += casilleroF29('739', 'Componente base del impuesto', c.dieselBase || 0, {});
+                    reporte += casilleroF29('740', 'Componente variable (descuento recibido)', c.dieselVariable || 0, {});
+                    reporte += casilleroF29('741', 'Diferencia (se suma al débito, cód. 538)', c.debitoImpEspecifico, { clase: 'destacado' });
+                    reporte += '</div>';
+                }
 
                 // Bloque determinación del IVA (43)
                 reporte += '<div class="bloque-titulo">Línea 43 · Determinación del IVA</div>';
